@@ -1,0 +1,1926 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Liquid Glass Dashboard - ร้านอาหาร</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --text-primary: #1a2433;
+      --text-secondary: rgba(26, 36, 51, 0.72);
+      --text-muted: rgba(26, 36, 51, 0.52);
+      --accent: #0f766e;
+      --accent-glow: rgba(15, 118, 110, 0.28);
+      --border-subtle: rgba(255, 255, 255, 0.45);
+      --chip-bg: rgba(255, 255, 255, 0.38);
+      --table-hover: rgba(255, 255, 255, 0.28);
+      --input-bg: rgba(255, 255, 255, 0.28);
+      --shadow-color: rgba(15, 23, 42, 0.10);
+    }
+
+    body.night {
+      --text-primary: #f1f5f9;
+      --text-secondary: rgba(241, 245, 249, 0.78);
+      --text-muted: rgba(241, 245, 249, 0.55);
+      --accent: #5eead4;
+      --accent-glow: rgba(94, 234, 212, 0.25);
+      --border-subtle: rgba(255, 255, 255, 0.18);
+      --chip-bg: rgba(15, 23, 42, 0.42);
+      --table-hover: rgba(255, 255, 255, 0.08);
+      --input-bg: rgba(15, 23, 42, 0.38);
+      --shadow-color: rgba(0, 0, 0, 0.38);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'IBM Plex Sans Thai', 'Inter', sans-serif;
+      color: var(--text-primary);
+      background: #0f172a;
+      -webkit-font-smoothing: antialiased;
+      transition: color 0.6s ease;
+    }
+
+    /* Background Canvas Layers */
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* Main UI Layer */
+    #app-layer {
+      position: relative;
+      z-index: 10;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      padding: 16px;
+      gap: 16px;
+      overflow: hidden;
+    }
+
+    /* Glass placeholder slots (Shader draws actual glass behind them) */
+    .glass-slot {
+      position: relative;
+      background: transparent !important;
+      border-radius: 22px;
+      pointer-events: auto;
+    }
+
+    /* Sidebar */
+    #sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px;
+      height: calc(100vh - 32px);
+      z-index: 20;
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1), padding 0.35s ease;
+    }
+
+    #sidebar.collapsed {
+      width: 74px;
+      padding: 18px 10px;
+    }
+
+    #sidebar.collapsed .sidebar-text,
+    #sidebar.collapsed .search-box,
+    #sidebar.collapsed .nav-badge {
+      display: none !important;
+    }
+
+    #sidebar.collapsed .nav-btn {
+      justify-content: center;
+      padding: 0;
+    }
+
+    #sidebar.collapsed .sidebar-toggle-btn {
+      justify-content: center;
+      padding: 4px;
+    }
+
+    .sidebar-toggle-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+      background: var(--chip-bg);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: background 0.25s ease, transform 0.2s ease;
+    }
+
+    .sidebar-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    body.night .sidebar-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .profile-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      object-fit: cover;
+      background: linear-gradient(135deg, #0f766e, #14b8a6);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 13px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(15, 118, 110, 0.28);
+    }
+
+    /* Settings Modal */
+    #settings-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.42);
+      backdrop-filter: blur(8px);
+      padding: 16px;
+    }
+
+    #settings-modal.open {
+      display: flex;
+    }
+
+    .settings-panel {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 24px;
+      padding: 22px;
+      background: rgba(255, 255, 255, 0.88);
+      color: #1a2433;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    }
+
+    body.night .settings-panel {
+      background: rgba(15, 23, 42, 0.92);
+      color: #f1f5f9;
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .range-btn.active {
+      background: var(--accent) !important;
+      color: #fff !important;
+      border-color: transparent !important;
+    }
+
+    body.night .range-btn.active {
+      color: #0f172a !important;
+    }
+
+    .nav-container {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 12px;
+    }
+
+    #nav-highlight {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 40px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.5s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body.night #nav-highlight {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .nav-btn {
+      position: relative;
+      z-index: 1;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 0 12px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+      transition: color 0.3s ease;
+    }
+
+    .nav-btn:hover, .nav-btn.active {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    body.night .nav-badge {
+      color: #0f172a;
+    }
+
+    /* Main Content Area */
+    #main-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      height: calc(100vh - 32px);
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    /* Top Header */
+    #topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      min-height: 64px;
+      flex-shrink: 0;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      background: var(--chip-bg);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.3s ease;
+      backdrop-filter: blur(4px);
+    }
+
+    .pill-btn:hover {
+      transform: translateY(-1px);
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    body.night .pill-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    /* Day/Night Switch */
+    .theme-switch {
+      position: relative;
+      width: 58px;
+      height: 30px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.35);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      padding: 3px;
+      transition: background 0.6s ease;
+    }
+
+    body.night .theme-switch {
+      background: rgba(15, 23, 42, 0.65);
+    }
+
+    .theme-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #f59e0b;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: translateX(0);
+      transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.5s ease;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+
+    body.night .theme-thumb {
+      transform: translateX(28px);
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+
+    /* Scrollable Page Container */
+    #page-viewport {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+      padding-bottom: 16px;
+    }
+
+    #page-viewport::-webkit-scrollbar {
+      width: 5px;
+    }
+    #page-viewport::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 999px;
+    }
+
+    /* Card Content Fade Wrapper */
+    .card-inner {
+      width: 100%;
+      height: 100%;
+      padding: 18px 20px;
+      transition: opacity 0.28s ease, transform 0.28s ease;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .card-inner.melting-out {
+      opacity: 0 !important;
+      transform: scale(0.97) translateY(4px);
+    }
+
+    /* Custom Table */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .data-table th {
+      text-align: left;
+      padding: 8px 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .data-table td {
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      color: var(--text-primary);
+    }
+
+    .data-table tr:hover td {
+      background: var(--table-hover);
+    }
+
+    /* Status Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-ok { background: rgba(16, 185, 129, 0.2); color: #059669; }
+    .badge-warn { background: rgba(245, 158, 11, 0.22); color: #b45309; }
+    .badge-info { background: rgba(59, 130, 246, 0.2); color: #1d4ed8; }
+    .badge-err { background: rgba(239, 68, 68, 0.2); color: #b91c1c; }
+
+    body.night .badge-ok { color: #34d399; }
+    body.night .badge-warn { color: #fbbf24; }
+    body.night .badge-info { color: #60a5fa; }
+    body.night .badge-err { color: #f87171; }
+
+    /* SVG Chart Animations */
+    .draw-line {
+      stroke-dasharray: 1200;
+      stroke-dashoffset: 1200;
+      animation: drawStroke 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes drawStroke {
+      to { stroke-dashoffset: 0; }
+    }
+
+    .grow-bar {
+      transform-origin: bottom;
+      transform: scaleY(0);
+      animation: growY 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes growY {
+      to { transform: scaleY(1); }
+    }
+
+    .grow-bar-x {
+      transform-origin: left;
+      transform: scaleX(0);
+      animation: growX 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes growX {
+      to { transform: scaleX(1); }
+    }
+
+    /* Search Input */
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--input-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 7px 10px;
+      margin-top: 14px;
+    }
+
+    .search-box input {
+      background: transparent;
+      border: none;
+      outline: none;
+      width: 100%;
+      font-size: 12.5px;
+      color: var(--text-primary);
+      font-family: inherit;
+    }
+
+    .search-box input::placeholder {
+      color: var(--text-muted);
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      z-index: 100;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.86);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* Calendar Heatmap Cells */
+    .heatmap-cell {
+      aspect-ratio: 1;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      transition: transform 0.2s ease;
+    }
+    .heatmap-cell:hover {
+      transform: scale(1.12);
+    }
+
+    /* Soft Green Button & Spin Animation */
+    .btn-soft-green {
+      background: rgba(16, 185, 129, 0.22) !important;
+      color: #047857 !important;
+      border-color: rgba(16, 185, 129, 0.45) !important;
+      font-weight: 600;
+    }
+    body.night .btn-soft-green {
+      background: rgba(52, 211, 153, 0.2) !important;
+      color: #6ee7b7 !important;
+      border-color: rgba(52, 211, 153, 0.35) !important;
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .icon-refresh-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0 !important;
+      justify-content: center;
+      border-radius: 999px !important;
+    }
+    .icon-refresh-btn.spinning svg {
+      animation: spinSlow 0.8s linear infinite;
+    }
+
+    /* Responsive tweaks */
+    @media (max-width: 1024px) {
+      #sidebar {
+        width: 72px;
+        padding: 16px 8px;
+      }
+      .sidebar-text { display: none; }
+      .search-box { display: none; }
+      .nav-btn { justify-content: center; padding: 0; }
+      .nav-badge { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- WebGL Canvas drawing Background + Blurred Texture + SDF Liquid Glass -->
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- UI Overlay -->
+  <div id="app-layer">
+    <!-- Left Glass Sidebar -->
+    <aside id="sidebar" class="glass-slot" data-radius="24">
+      <div class="card-inner flex flex-col h-full p-0" style="padding: 0;">
+        <!-- Combined Logo / Profile / Settings Trigger -->
+        <button id="sidebar-toggle" class="sidebar-toggle-btn" title="คลิกเพื่อตั้งค่าระบบและโปรไฟล์">
+          <div class="profile-avatar" id="sidebar-avatar">A</div>
+          <div class="sidebar-text leading-tight text-left flex-1 min-w-0">
+            <div class="font-bold text-sm tracking-tight truncate">ร้านอาหาร</div>
+            <div class="text-[10.5px] truncate" style="color: var(--text-muted);">กิตติพงศ์ • ตั้งค่า</div>
+          </div>
+          <svg class="sidebar-text shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted);"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+
+        <!-- Search -->
+        <div class="search-box">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted); flex-shrink:0;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="search-input" type="text" placeholder="ค้นหาเมนู ออเดอร์..." />
+        </div>
+
+        <!-- 4 Main Pages Navigation -->
+        <div class="sidebar-text text-[10px] font-semibold uppercase tracking-wider px-3 mt-5 mb-1" style="color: var(--text-muted);">เมนูหลัก</div>
+        <div class="nav-container" id="main-nav">
+          <div id="nav-highlight"></div>
+          <button class="nav-btn active" data-page="0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+            <span class="sidebar-text">ภาพรวม</span>
+          </button>
+          <button class="nav-btn" data-page="1">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <span class="sidebar-text">ออเดอร์</span>
+            <span class="nav-badge" id="orders-badge">8</span>
+          </button>
+          <button class="nav-btn" data-page="2">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            <span class="sidebar-text">การเงิน</span>
+          </button>
+          <button class="nav-btn" data-page="3">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span class="sidebar-text">สินค้าและเมนู</span>
+          </button>
+        </div>
+
+        <!-- User Info Hint Bottom -->
+        <div class="mt-auto pt-4 border-t sidebar-text" style="border-color: var(--border-subtle);">
+          <div class="text-[10.5px] px-2" style="color: var(--text-muted);">
+            <div>กด <b>1-4</b> เพื่อเปลี่ยนหน้า</div>
+            <div>กด <b>N</b> เพื่อสลับเช้า/ค่ำ</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Right Area -->
+    <main id="main-area">
+      <!-- Glass Topbar -->
+      <header id="topbar" class="glass-slot" data-radius="20">
+        <div class="card-inner flex items-center justify-between w-full p-0" style="padding:0;">
+          <div>
+            <h1 id="page-title" class="text-xl font-bold tracking-tight leading-tight">ภาพรวมร้าน</h1>
+            <p id="page-desc" class="text-xs" style="color: var(--text-secondary);">สรุปยอดขาย ออเดอร์ และรายการอาหารขายดีของร้าน</p>
+          </div>
+          <div class="topbar-controls" id="overview-range-wrap">
+            <select id="overview-range-select" class="pill-btn pr-7 outline-none cursor-pointer" onchange="setOverviewRange(this.value)"></select>
+            <button class="pill-btn icon-refresh-btn" title="รีเฟรชข้อมูลชีต" onclick="triggerRefreshIcon(this)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="6" opacity="1"/><line x1="12" y1="18" x2="12" y2="22" opacity="0.35"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76" opacity="0.9"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07" opacity="0.45"/><line x1="2" y1="12" x2="6" y2="12" opacity="0.8"/><line x1="18" y1="12" x2="22" y2="12" opacity="0.55"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24" opacity="0.7"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93" opacity="0.65"/></svg>
+            </button>
+          </div>
+          <div class="topbar-controls" id="finance-period-wrap" style="display:none;">
+            <select id="finance-period-select" class="pill-btn pr-7 outline-none cursor-pointer" onchange="setFinancePeriod(this.value)">
+              <option value="2026-12" selected>ธ.ค. 2026 (ทั้งเดือน)</option>
+            </select>
+          </div>
+        </div>
+      </header>
+
+      <!-- Dynamic Page Viewport -->
+      <section id="page-viewport"></section>
+    </main>
+  </div>
+
+  <!-- Settings Modal (Profile Photo, Dark/Light Switch, Export) -->
+  <div id="settings-modal">
+    <div class="settings-panel">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold">ตั้งค่าระบบและโปรไฟล์</h2>
+        <button id="close-settings-btn" class="pill-btn py-1 px-2.5 text-xs">ปิด</button>
+      </div>
+
+      <!-- Profile Photo Upload -->
+      <div class="flex items-center gap-3.5 p-3 rounded-2xl mb-3" style="background: rgba(148,163,184,0.12);">
+        <div class="profile-avatar w-12 h-12 rounded-2xl text-base" id="settings-avatar-preview">A</div>
+        <div class="flex-1">
+          <div class="text-xs font-semibold">รูปโปรไฟล์</div>
+          <div class="text-[11px] opacity-70 mb-1.5">อัปโหลดรูปเพื่อแสดงบนแถบเมนูซ้าย</div>
+          <label class="pill-btn text-[11px] py-1 px-2.5 cursor-pointer inline-flex">
+            เลือกรูปภาพ
+            <input type="file" id="profile-upload" accept="image/*" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Dark / Light Theme Switch -->
+      <div class="flex items-center justify-between p-3 rounded-2xl mb-3" style="background: rgba(148,163,184,0.12);">
+        <div>
+          <div class="text-xs font-semibold">ธีมมืด / สว่าง</div>
+          <div class="text-[11px] opacity-70">สลับฉากหลังดอยหมอกเช้า / กลางคืน (ปุ่ม N)</div>
+        </div>
+        <button id="theme-toggle" class="theme-switch" title="สลับเช้า/ค่ำ" aria-label="สลับโหมดเช้าและกลางคืน">
+          <div class="theme-thumb" id="theme-icon">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </div>
+        </button>
+      </div>
+
+      <!-- Export CSV -->
+      <div class="flex items-center justify-between p-3 rounded-2xl" style="background: rgba(148,163,184,0.12);">
+        <div>
+          <div class="text-xs font-semibold">ส่งออกข้อมูล (Export)</div>
+          <div class="text-[11px] opacity-70">ดาวน์โหลดรายการออเดอร์เป็นไฟล์ CSV</div>
+        </div>
+        <button class="pill-btn text-xs" onclick="exportCSV()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          Export CSV
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+    <span id="toast-msg">บันทึกเรียบร้อย</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GOOGLE SHEETS CONFIG + FALLBACK DATA (Orders & Menu)
+    // =========================================================================
+    const SHEET_ID = '1ygxypMJTQt7o_JpYPRM3AoCvBeS6zMTdPK-f9gFHV30';
+
+    let ORDERS_DATA = [
+      { id: '#ORD-1042', time: '14:32', customer: 'สมชาย ใจดี', items: 'กาแฟดอยช้างเย็น x2, ครัวซองต์', total: 285, status: 'เสร็จสิ้น', channel: 'หน้าร้าน', region: 'เหนือ' },
+      { id: '#ORD-1041', time: '14:15', customer: 'นภา รักไทย', items: 'ข้าวซอยไก่, ชาเขียวเย็น', total: 195, status: 'กำลังทำ', channel: 'เดลิเวอรี', region: 'กลาง' },
+      { id: '#ORD-1040', time: '13:58', customer: 'ธนากร ศรีสุข', items: 'อเมริกาโน่คั่วอ่อน x1', total: 85, status: 'เสร็จสิ้น', channel: 'หน้าร้าน', region: 'เหนือ' },
+      { id: '#ORD-1039', time: '13:40', customer: 'พิมพ์ชนก มีสุข', items: 'สปาเก็ตตี้คาโบนาร่า, มัทฉะลาเต้', total: 310, status: 'เสร็จสิ้น', channel: 'เดลิเวอรี', region: 'ใต้' },
+      { id: '#ORD-1038', time: '13:22', customer: 'วิชัย ตั้งใจ', items: 'ชุดอาหารเช้าดอยหมอก x2', total: 420, status: 'รอชำระ', channel: 'หน้าร้าน', region: 'อีสาน' },
+      { id: '#ORD-1037', time: '12:55', customer: 'กมลชนก ดวงดี', items: 'ลาเต้ร้อน, เค้กส้มหน้านิ่ม', total: 175, status: 'เสร็จสิ้น', channel: 'หน้าร้าน', region: 'กลาง' },
+      { id: '#ORD-1036', time: '12:30', customer: 'อนันต์ พงศ์พันธ์', items: 'ผัดไทยกุ้งสด, น้ำมะนาวโซดา', total: 240, status: 'ยกเลิก', channel: 'เดลิเวอรี', region: 'ตะวันออก' },
+      { id: '#ORD-1035', time: '12:08', customer: 'สุดารัตน์ คงคา', items: 'เอสเพรสโซ่เย็น x3', total: 225, status: 'เสร็จสิ้น', channel: 'หน้าร้าน', region: 'เหนือ' }
+    ];
+
+    let MENU_PRODUCTS = [
+      { id: 'M01', name: 'กาแฟดอยช้างเย็น', category: 'เครื่องดื่ม', price: 85, sold: 412, stock: 85, status: 'พอ', color: '#8b5a2b' },
+      { id: 'M02', name: 'ข้าวซอยไก่สูตรดั้งเดิม', category: 'อาหารจานหลัก', price: 120, sold: 328, stock: 12, status: 'สั่งเพิ่ม', color: '#d97706' },
+      { id: 'M03', name: 'ครัวซองต์เนยสดฝรั่งเศส', category: 'เบเกอรี่', price: 75, sold: 276, stock: 42, status: 'พอ', color: '#b45309' },
+      { id: 'M04', name: 'มัทฉะลาเต้อุจิเย็น', category: 'เครื่องดื่ม', price: 110, sold: 249, stock: 8, status: 'สั่งเพิ่ม', color: '#059669' }
+    ];
+    let overviewRange = '1d'; // '1d' or specific day of current month (e.g. 'day-1'..'day-31')
+    let financePeriod = '2026-12';
+    let menuCategoryFilter = 'ทั้งหมด';
+    let ordersTimeFilter = 'ทั้งหมด';
+    let ordersItemFilter = 'ทั้งหมด';
+    let ordersCustomerFilter = 'ทั้งหมด';
+    let ordersFilterPanel = null; // 'time' | 'customer' | null
+    let sheetSyncStatus = 'ข้อมูลจำลอง (คลิกเพื่อลองดึงชีตใหม่)';
+
+    const PAGE_META = [
+      { title: 'ภาพรวมร้าน', desc: 'สรุปยอดขาย ออเดอร์ และรายการอาหารขายดีของร้าน' },
+      { title: 'รายการออเดอร์', desc: 'ข้อมูลอ้างอิงจากชีต Orders' },
+      { title: 'การเงิน', desc: 'สรุปรายรับตามช่วงเวลาที่เลือก' },
+      { title: 'สินค้าและเมนู', desc: 'ข้อมูลอ้างอิงจากชีต Menu' }
+    ];
+
+    function populateFinanceDropdown() {
+      const sel = document.getElementById('finance-period-select');
+      if (!sel) return;
+
+      const monthMap = new Map();
+
+      ORDERS_DATA.forEach(o => {
+        const dt = parseTimestampDayMonth(o.timestamp || o.time);
+        if (!dt) return;
+        const mKey = `${dt.year}-${String(dt.month).padStart(2, '0')}`;
+        monthMap.set(mKey, { year: dt.year, month: dt.month });
+      });
+
+      const sortedMonths = Array.from(monthMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+      const options = sortedMonths.map(([mKey, info]) => {
+        const monthLabel = new Date(info.year, info.month - 1, 1).toLocaleDateString('th-TH', {
+          month: 'short',
+          year: 'numeric'
+        });
+        const monthOrderCount = ORDERS_DATA.filter(o => {
+          const dt = parseTimestampDayMonth(o.timestamp || o.time);
+          return dt && dt.year === info.year && dt.month === info.month;
+        }).length;
+        return {
+          value: mKey,
+          label: `${monthLabel} (${monthOrderCount} บิล)`
+        };
+      });
+
+      const prevVal = sel.value;
+      if (options.length === 0) {
+        sel.innerHTML = `<option value="">ไม่มีข้อมูลเดือน</option>`;
+        financePeriod = '';
+        return;
+      }
+
+      sel.innerHTML = options.map(opt => `<option value="${opt.value}">${opt.label}</option>`).join('');
+
+      const hasPrev = options.some(o => o.value === prevVal);
+      if (hasPrev) {
+        financePeriod = prevVal;
+      } else {
+        financePeriod = sortedMonths[0][0];
+      }
+      sel.value = financePeriod;
+    }
+
+    function populateOverviewDayDropdown() {
+      const sel = document.getElementById('overview-range-select');
+      if (!sel) return;
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const monthLabel = now.toLocaleDateString('th-TH', { month: 'short', year: 'numeric' });
+      const prevVal = sel.value || '1d';
+      let opts = `<option value="1d">วันนี้ (${now.getDate()} ${monthLabel})</option>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        opts += `<option value="day-${d}">วันที่ ${d} ${monthLabel}</option>`;
+      }
+      sel.innerHTML = opts;
+      sel.value = Array.from(sel.options).some(o => o.value === prevVal) ? prevVal : '1d';
+    }
+
+    async function fetchSheetTab(tabName) {
+      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(tabName)}`;
+      const res = await fetch(url);
+      const text = await res.text();
+      const jsonStr = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1);
+      const data = JSON.parse(jsonStr);
+      const cols = data.table.cols.map(c => (c.label || '').trim());
+      return data.table.rows.map(r => {
+        const obj = {};
+        (r.c || []).forEach((cell, i) => {
+          obj[cols[i] || `col${i}`] = cell ? (cell.f !== undefined ? cell.f : cell.v) : '';
+        });
+        return obj;
+      });
+    }
+
+    async function syncGoogleSheets() {
+      try {
+        const [ordersRows, menuRows] = await Promise.all([
+          fetchSheetTab('Orders'),
+          fetchSheetTab('Menu')
+        ]);
+        if (ordersRows && ordersRows.length > 0) {
+          ORDERS_DATA = ordersRows.map((row, idx) => {
+            const vals = Object.values(row);
+            // Column A (index 0) = Timestamp, Column F (index 5) = TotalPrice
+            const rawTimestamp = row['Timestamp'] !== undefined ? row['Timestamp']
+              : (row['Date'] !== undefined ? row['Date']
+              : (row['วันที่'] !== undefined ? row['วันที่'] : vals[0]));
+            const rawTotal = row['TotalPrice'] !== undefined ? row['TotalPrice']
+              : (row['Total'] !== undefined ? row['Total']
+              : (row['ยอด'] !== undefined ? row['ยอด'] : vals[5]));
+            return {
+              id: row['Order ID'] || row['ID'] || vals[1] || `#ORD-${idx + 1}`,
+              timestamp: String(rawTimestamp || ''),
+              time: row['Time'] || row['เวลา'] || String(rawTimestamp || '') || '-',
+              customer: row['Customer'] || row['ลูกค้า'] || vals[2] || 'ลูกค้าทั่วไป',
+              items: row['Items'] || row['รายการ'] || vals[3] || '-',
+              total: Number(String(rawTotal ?? 0).replace(/[^\d.]/g, '')) || 0,
+              status: row['Status'] || row['สถานะ'] || vals[6] || 'เสร็จสิ้น',
+              channel: row['Channel'] || row['ช่องทาง'] || vals[7] || 'หน้าร้าน',
+              region: row['Region'] || row['ภาค'] || vals[8] || '-'
+            };
+          });
+          document.getElementById('orders-badge').textContent = ORDERS_DATA.length;
+        }
+        if (menuRows && menuRows.length > 0) {
+          const palette = ['#8b5a2b', '#d97706', '#b45309', '#059669', '#0284c7', '#be185d'];
+          MENU_PRODUCTS = menuRows.map((row, idx) => {
+            const vals = Object.values(row);
+            const stock = Number(row['Stock'] || row['สต็อก'] || vals[4] || 50) || 0;
+            return {
+              id: row['ID'] || vals[0] || `M0${idx + 1}`,
+              name: row['Name'] || row['ชื่อเมนู'] || row['Menu'] || vals[1] || `เมนู ${idx + 1}`,
+              category: row['Category'] || row['หมวดหมู่'] || vals[2] || 'ทั่วไป',
+              price: Number(String(row['Price'] || row['ราคา'] || vals[3] || 0).replace(/[^\d.]/g, '')) || 0,
+              sold: Number(row['Sold'] || row['ขายแล้ว'] || vals[5] || 0) || 0,
+              stock: stock,
+              status: stock > 15 ? 'พอ' : 'สั่งเพิ่ม',
+              color: palette[idx % palette.length]
+            };
+          });
+        }
+        sheetSyncStatus = 'เชื่อมต่อชีต Orders & Menu สำเร็จ';
+        showToast('ซิงก์ข้อมูลจาก Google Sheets สำเร็จ');
+        populateFinanceDropdown();
+        viewport.innerHTML = renderPageContent(currentPage);
+        animateCounters();
+      } catch (e) {
+        sheetSyncStatus = 'ใช้ข้อมูลสำรอง (ชีตไม่ได้เปิดเป็นสาธารณะ)';
+        populateFinanceDropdown();
+      }
+    }
+
+    function setOverviewRange(range) {
+      overviewRange = range;
+      const sel = document.getElementById('overview-range-select');
+      if (sel) sel.value = range;
+      if (currentPage === 0) {
+        viewport.innerHTML = renderPageContent(0);
+        animateCounters();
+      }
+      const label = range === '1d' ? 'วันนี้' : range.replace('day-', 'วันที่ ');
+      showToast(`แสดงข้อมูล: ${label}`);
+    }
+
+    function setFinancePeriod(period) {
+      financePeriod = period;
+      const sel = document.getElementById('finance-period-select');
+      if (sel && sel.value !== period) sel.value = period;
+      if (currentPage === 2) {
+        viewport.innerHTML = renderPageContent(2);
+        animateCounters();
+      }
+      const text = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text.trim() : period;
+      showToast(`แสดงการเงิน: ${text}`);
+    }
+
+    function triggerRefreshIcon(btn) {
+      if (btn) {
+        btn.classList.add('spinning');
+        setTimeout(() => btn.classList.remove('spinning'), 900);
+      }
+      syncGoogleSheets();
+    }
+
+    function setMenuCategory(category) {
+      menuCategoryFilter = category;
+      if (currentPage === 3) {
+        viewport.innerHTML = renderPageContent(3);
+      }
+    }
+
+    function setOrderFilter(type, value) {
+      if (type === 'time') ordersTimeFilter = value;
+      if (type === 'item') ordersItemFilter = value;
+      if (type === 'customer') ordersCustomerFilter = value;
+      if (currentPage === 1) {
+        viewport.innerHTML = renderPageContent(1);
+      }
+    }
+
+    function toggleOrderFilterPanel(panel) {
+      ordersFilterPanel = ordersFilterPanel === panel ? null : panel;
+      if (currentPage === 1) {
+        viewport.innerHTML = renderPageContent(1);
+      }
+    }
+
+    function resetOrderFilters() {
+      ordersTimeFilter = 'ทั้งหมด';
+      ordersItemFilter = 'ทั้งหมด';
+      ordersCustomerFilter = 'ทั้งหมด';
+      ordersFilterPanel = null;
+      if (currentPage === 1) {
+        viewport.innerHTML = renderPageContent(1);
+      }
+      showToast('ล้างตัวกรองออเดอร์แล้ว');
+    }
+
+    function getOrdersTotalSum() {
+      return ORDERS_DATA.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    }
+
+    function getDynamicBestSellers() {
+      const map = {};
+      ORDERS_DATA.forEach(o => {
+        const key = (o.items || 'ไม่ระบุรายการ').split(',')[0].trim();
+        if (!map[key]) map[key] = { name: key, total: 0, count: 0 };
+        map[key].total += (Number(o.total) || 0);
+        map[key].count += 1;
+      });
+      const list = Object.values(map).sort((a, b) => b.total - a.total).slice(0, 5);
+      const maxVal = list.length ? Math.max(list[0].total, 1) : 1;
+      return list.map(item => ({
+        name: item.name,
+        value: Math.round((item.total / maxVal) * 100),
+        detail: `฿${item.total.toLocaleString('th-TH')} (${item.count} บิล)`
+      }));
+    }
+
+    function buildRevenueSvgPath(values, width = 420, height = 120) {
+      if (!values.length) return { line: '', area: '', peakX: 0, peakY: height, peakVal: 0 };
+      const maxV = Math.max(...values, 1);
+      const stepX = values.length > 1 ? width / (values.length - 1) : width;
+      let line = '';
+      let peakVal = -1, peakX = 0, peakY = height;
+      values.forEach((v, i) => {
+        const x = Math.round(i * stepX);
+        const y = Math.round(height - (v / maxV) * (height - 22) - 6);
+        line += (i === 0 ? `M${x},${y}` : ` L${x},${y}`);
+        if (v > peakVal) { peakVal = v; peakX = x; peakY = y; }
+      });
+      const area = `${line} L${width},${height + 5} L0,${height + 5} Z`;
+      return { line, area, peakX, peakY, peakVal };
+    }
+
+    function parseTimestampDayMonth(raw) {
+      if (!raw) return null;
+      const str = String(raw).trim();
+      // รองรับรูปแบบ ISO / gviz Date(year, month, day, ...)
+      const gvizMatch = str.match(/Date\((\d+),(\d+),(\d+)/);
+      if (gvizMatch) {
+        return {
+          year: parseInt(gvizMatch[1], 10),
+          month: parseInt(gvizMatch[2], 10) + 1,
+          day: parseInt(gvizMatch[3], 10)
+        };
+      }
+      const isoMatch = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return {
+          year: parseInt(isoMatch[1], 10),
+          month: parseInt(isoMatch[2], 10),
+          day: parseInt(isoMatch[3], 10)
+        };
+      }
+      const dmyMatch = str.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/);
+      if (dmyMatch) {
+        const y = parseInt(dmyMatch[3], 10);
+        return {
+          year: y < 100 ? 2000 + y : y,
+          month: parseInt(dmyMatch[2], 10),
+          day: parseInt(dmyMatch[1], 10)
+        };
+      }
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) {
+        return {
+          year: parsed.getFullYear(),
+          month: parsed.getMonth() + 1,
+          day: parsed.getDate()
+        };
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 2. HELPERS & UI STATE
+    // =========================================================================
+    const viewport = document.getElementById('page-viewport');
+    let currentPage = 0;
+    let isNight = false;
+    let nightMix = 0;
+    let meltK = 0;
+    let mouseX = window.innerWidth * 0.5;
+    let mouseY = window.innerHeight * 0.5;
+
+    window.addEventListener('mousemove', e => {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    });
+
+    function getStatusBadge(status) {
+      if (status === 'เสร็จสิ้น' || status === 'พอ') return `<span class="badge badge-ok">${status}</span>`;
+      if (status === 'กำลังทำ') return `<span class="badge badge-info">${status}</span>`;
+      if (status === 'รอชำระ' || status === 'สั่งเพิ่ม') return `<span class="badge badge-warn">${status}</span>`;
+      return `<span class="badge badge-err">${status}</span>`;
+    }
+
+    function getProductSVG(id, color) {
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" x2="6" y1="2" y2="4"/><line x1="10" x2="10" y1="2" y2="4"/><line x1="14" x2="14" y1="2" y2="4"/></svg>`;
+    }
+
+    function animateCounters() {
+      document.querySelectorAll('.count-up').forEach(el => {
+        const target = Number(el.dataset.target) || 0;
+        const prefix = el.dataset.prefix || '';
+        const suffix = el.dataset.suffix || '';
+        const start = performance.now();
+        const duration = 700;
+        function step(now) {
+          const p = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          el.textContent = `${prefix}${Math.round(target * eased).toLocaleString('th-TH')}${suffix}`;
+          if (p < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    function updateNavHighlight(idx) {
+      const highlight = document.getElementById('nav-highlight');
+      const btns = document.querySelectorAll('#main-nav .nav-btn');
+      btns.forEach((b, i) => b.classList.toggle('active', i === idx));
+      if (highlight && btns[idx]) {
+        highlight.style.transform = `translateY(${btns[idx].offsetTop}px)`;
+      }
+    }
+
+    function switchPage(idx) {
+      if (idx === currentPage || idx < 0 || idx > 3) return;
+      currentPage = idx;
+      updateNavHighlight(idx);
+
+      const meta = PAGE_META[idx];
+      document.getElementById('page-title').textContent = meta.title;
+      document.getElementById('page-desc').textContent = meta.desc;
+
+      // แสดงปุ่ม วันนี้/เดือน เฉพาะหน้า ภาพรวมร้าน (idx === 0)
+      const rangeWrap = document.getElementById('overview-range-wrap');
+      if (rangeWrap) rangeWrap.style.display = idx === 0 ? 'flex' : 'none';
+      const finWrap = document.getElementById('finance-period-wrap');
+      if (finWrap) finWrap.style.display = idx === 2 ? 'flex' : 'none';
+
+      document.querySelectorAll('#page-viewport .card-inner').forEach(el => el.classList.add('melting-out'));
+      meltK = 150;
+      setTimeout(() => {
+        viewport.innerHTML = renderPageContent(idx);
+        animateCounters();
+      }, 280);
+    }
+
+    function getProductSVG(id, color) {
+      const key = String(id || '').toLowerCase();
+      // ข้าวผัด / จานหลัก
+      if (key.includes('ข้าวผัด') || key.includes('fried rice') || key.includes('ข้าว') || key.includes('จานหลัก')) {
+        return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h18"/><path d="M5 13a7 7 0 0 1 14 0"/><path d="M7 13v4a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-4"/><path d="M12 6V4"/><path d="m8 7-1-1.5"/><path d="m16 7 1-1.5"/></svg>`;
+      }
+      // เบเกอรี่ / ครัวซองต์ / เค้ก
+      if (key.includes('ครัวซองต์') || key.includes('เค้ก') || key.includes('เบเกอรี่')) {
+        return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/></svg>`;
+      }
+      // ชา / มัทฉะ
+      if (key.includes('ชา') || key.includes('มัทฉะ') || key.includes('tea')) {
+        return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`;
+      }
+      // กาแฟ / เครื่องดื่ม
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" x2="6" y1="2" y2="4"/><line x1="10" x2="10" y1="2" y2="4"/><line x1="14" x2="14" y1="2" y2="4"/></svg>`;
+    }
+
+    function getHeatmapColor(intensity) {
+      // ไล่สีจาก เขียว -> ส้ม -> แดง ตามความหนาแน่นออเดอร์
+      if (intensity < 0.5) {
+        const t = intensity / 0.5;
+        const r = Math.round(34 + (245 - 34) * t);
+        const g = Math.round(197 + (158 - 197) * t);
+        const b = Math.round(94 + (11 - 94) * t);
+        return `rgba(${r}, ${g}, ${b}, 0.85)`;
+      }
+      const t = (intensity - 0.5) / 0.5;
+      const r = Math.round(245 + (239 - 245) * t);
+      const g = Math.round(158 + (68 - 158) * t);
+      const b = Math.round(11 + (68 - 11) * t);
+      return `rgba(${r}, ${g}, ${b}, 0.9)`;
+    }
+
+    document.querySelectorAll('#main-nav .nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.page, 10);
+        if (!isNaN(idx)) switchPage(idx);
+      });
+    });
+
+    // =========================================================================
+    // 3. PROCEDURAL BACKGROUND CANVAS (Morning & Night)
+    // =========================================================================
+    function createSceneCanvas(isNight) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(window.innerWidth, 1280);
+      c.height = Math.max(window.innerHeight, 720);
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+
+      // 1. Sky Gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+      if (!isNight) {
+        sky.addColorStop(0, '#5a94c7');
+        sky.addColorStop(0.55, '#c8d6e3');
+        sky.addColorStop(1, '#f7c59f');
+      } else {
+        sky.addColorStop(0, '#070f24');
+        sky.addColorStop(0.6, '#132447');
+        sky.addColorStop(1, '#1d3557');
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. Stars (Night) or Soft Clouds (Day)
+      if (isNight) {
+        for (let i = 0; i < 140; i++) {
+          const sx = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * w;
+          const sy = ((Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1) * h * 0.48;
+          const sr = (i % 5 === 0) ? 1.8 : 0.9;
+          ctx.fillStyle = `rgba(255, 250, 230, ${0.4 + (i % 6) * 0.1})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = 'rgba(255, 248, 240, 0.35)';
+        for (let i = 0; i < 6; i++) {
+          const cx = 140 + i * 210;
+          const cy = 95 + (i % 3) * 32;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 95, 18, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 45, cy - 8, 60, 14, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 3. Sun / Moon with Glow
+      const orbX = w * 0.76, orbY = h * 0.24;
+      const glow = ctx.createRadialGradient(orbX, orbY, 12, orbX, orbY, isNight ? 140 : 190);
+      if (!isNight) {
+        glow.addColorStop(0, 'rgba(255, 248, 220, 0.95)');
+        glow.addColorStop(0.25, 'rgba(255, 200, 130, 0.55)');
+        glow.addColorStop(1, 'rgba(255, 160, 100, 0)');
+      } else {
+        glow.addColorStop(0, 'rgba(226, 238, 255, 0.9)');
+        glow.addColorStop(0.3, 'rgba(140, 180, 255, 0.32)');
+        glow.addColorStop(1, 'rgba(30, 60, 120, 0)');
+      }
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, 190, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isNight ? '#eef4ff' : '#fff7dc';
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, isNight ? 32 : 38, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4. Helper for Mountain Ridge + Mist Band
+      function drawRidge(baseY, amp, freq, phase, color, mistAlpha, isLayer2) {
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let x = 0; x <= w; x += 12) {
+          const y = baseY
+            - Math.sin(x * freq + phase) * amp
+            - Math.sin(x * freq * 2.1 + phase * 1.7) * (amp * 0.38)
+            - Math.cos(x * freq * 0.5) * (amp * 0.25);
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        // Twin small pagodas on ridge layer 2
+        if (isLayer2) {
+          const px1 = w * 0.34, py1 = baseY - Math.sin(px1 * freq + phase) * amp - Math.sin(px1 * freq * 2.1 + phase * 1.7) * (amp * 0.38) - Math.cos(px1 * freq * 0.5) * (amp * 0.25);
+          const drawPagoda = (px, py, s) => {
+            ctx.fillStyle = isNight ? '#ffd280' : '#f7e6c4';
+            ctx.beginPath();
+            ctx.moveTo(px - 6 * s, py + 4);
+            ctx.lineTo(px + 6 * s, py + 4);
+            ctx.lineTo(px + 4 * s, py - 14 * s);
+            ctx.lineTo(px, py - 24 * s);
+            ctx.lineTo(px - 4 * s, py - 14 * s);
+            ctx.closePath();
+            ctx.fill();
+            if (isNight) {
+              const pg = ctx.createRadialGradient(px, py - 10, 1, px, py - 10, 18);
+              pg.addColorStop(0, 'rgba(255,190,90,0.65)');
+              pg.addColorStop(1, 'rgba(255,190,90,0)');
+              ctx.fillStyle = pg;
+              ctx.beginPath(); ctx.arc(px, py - 10, 18, 0, Math.PI * 2); ctx.fill();
+            }
+          };
+          drawPagoda(px1, py1, 0.9);
+          drawPagoda(px1 + 18, py1 + 4, 0.72);
+        }
+
+        // Mist band between layers
+        const mist = ctx.createLinearGradient(0, baseY - 25, 0, baseY + 65);
+        if (!isNight) {
+          mist.addColorStop(0, 'rgba(255, 250, 245, 0)');
+          mist.addColorStop(0.5, `rgba(255, 248, 242, ${mistAlpha})`);
+          mist.addColorStop(1, 'rgba(255, 248, 242, 0)');
+        } else {
+          mist.addColorStop(0, 'rgba(25, 45, 80, 0)');
+          mist.addColorStop(0.5, `rgba(60, 90, 140, ${mistAlpha * 0.45})`);
+          mist.addColorStop(1, 'rgba(25, 45, 80, 0)');
+        }
+        ctx.fillStyle = mist;
+        ctx.fillRect(0, baseY - 25, w, 90);
+      }
+
+      // 5 Layers of Mountains (Far -> Near)
+      if (!isNight) {
+        drawRidge(h * 0.45, 58, 0.0042, 0.5, '#8ca9c2', 0.35, false);
+        drawRidge(h * 0.50, 62, 0.0051, 2.1, '#688f9e', 0.42, true);
+        drawRidge(h * 0.55, 54, 0.0063, 4.0, '#44726c', 0.38, false);
+        drawRidge(h * 0.61, 46, 0.0072, 1.3, '#2d5a4c', 0.28, false);
+        drawRidge(h * 0.66, 36, 0.0085, 3.2, '#1e4234', 0.15, false);
+      } else {
+        drawRidge(h * 0.45, 58, 0.0042, 0.5, '#1b2c4a', 0.32, false);
+        drawRidge(h * 0.50, 62, 0.0051, 2.1, '#162640', 0.35, true);
+        drawRidge(h * 0.55, 54, 0.0063, 4.0, '#102136', 0.30, false);
+        drawRidge(h * 0.61, 46, 0.0072, 1.3, '#0c1b29', 0.25, false);
+        drawRidge(h * 0.66, 36, 0.0085, 3.2, '#08151d', 0.15, false);
+
+        // Warm village lights on hills
+        for (let i = 0; i < 42; i++) {
+          const lx = w * 0.12 + ((i * 73) % (w * 0.76));
+          const ly = h * 0.57 + ((i * 29) % (h * 0.09));
+          ctx.fillStyle = `rgba(255, 175, 75, ${0.55 + (i % 4) * 0.1})`;
+          ctx.beginPath(); ctx.arc(lx, ly, 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // 5. Lake Reflection
+      const lakeTop = h * 0.68;
+      const lakeGrad = ctx.createLinearGradient(0, lakeTop, 0, h);
+      if (!isNight) {
+        lakeGrad.addColorStop(0, '#5a8ea3');
+        lakeGrad.addColorStop(0.5, '#3b6d7c');
+        lakeGrad.addColorStop(1, '#20454e');
+      } else {
+        lakeGrad.addColorStop(0, '#122645');
+        lakeGrad.addColorStop(0.6, '#0b182e');
+        lakeGrad.addColorStop(1, '#060d1c');
+      }
+      ctx.fillStyle = lakeGrad;
+      ctx.fillRect(0, lakeTop, w, h - lakeTop);
+
+      // Sun / Moon Reflection ripples
+      ctx.fillStyle = isNight ? 'rgba(200,220,255,0.2)' : 'rgba(255,215,150,0.35)';
+      for (let i = 0; i < 16; i++) {
+        const ry = lakeTop + 12 + i * 12;
+        const rw = 28 + i * 6 + Math.sin(i * 1.9) * 14;
+        ctx.fillRect(orbX - rw / 2, ry, rw, 2.5);
+      }
+
+      // Water subtle lines
+      ctx.strokeStyle = isNight ? 'rgba(180,210,255,0.08)' : 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 24; i++) {
+        const wy = lakeTop + 10 + i * 9.5;
+        ctx.beginPath();
+        ctx.moveTo((i * 97) % (w - 200), wy);
+        ctx.lineTo((i * 97) % (w - 200) + 120 + (i % 5) * 35, wy);
+        ctx.stroke();
+      }
+
+      // 6. Sandy Beach bottom-left
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.84);
+      ctx.quadraticCurveTo(w * 0.16, h * 0.82, w * 0.34, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fillStyle = isNight ? '#28262b' : '#c9ad85';
+      ctx.fill();
+
+      // 7. Pine trees on both sides
+      function drawPine(x, y, scale, col) {
+        ctx.fillStyle = col;
+        for (let i = 0; i < 4; i++) {
+          const topY = y - (80 - i * 16) * scale;
+          const baseW = (18 + i * 8) * scale;
+          ctx.beginPath();
+          ctx.moveTo(x, topY);
+          ctx.lineTo(x - baseW, topY + 28 * scale);
+          ctx.lineTo(x + baseW, topY + 28 * scale);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      const pineCol = isNight ? '#061114' : '#122e24';
+      drawPine(48, h * 0.90, 1.35, pineCol);
+      drawPine(95, h * 0.93, 1.05, pineCol);
+      drawPine(w - 52, h * 0.88, 1.4, pineCol);
+      drawPine(w - 108, h * 0.92, 1.0, pineCol);
+
+      return c;
+    }
+
+    function createBlurredCanvas(srcCanvas) {
+      const c = document.createElement('canvas');
+      c.width = 640; c.height = 360;
+      const ctx = c.getContext('2d');
+      ctx.filter = 'blur(16px)';
+      ctx.drawImage(srcCanvas, 0, 0, c.width, c.height);
+      ctx.filter = 'none';
+      return c;
+    }
+
+    // =========================================================================
+    // 4. RENDER LOOP (Background + Liquid Glass Cards)
+    // =========================================================================
+    const glCanvas = document.getElementById('gl-canvas');
+    const bgCtx = glCanvas.getContext('2d');
+    let dayCanvas = null;
+    let nightCanvas = null;
+    let dayBlur = null;
+    let nightBlur = null;
+
+    function rebuildScenes() {
+      glCanvas.width = window.innerWidth;
+      glCanvas.height = window.innerHeight;
+      dayCanvas = createSceneCanvas(false);
+      nightCanvas = createSceneCanvas(true);
+      dayBlur = createBlurredCanvas(dayCanvas);
+      nightBlur = createBlurredCanvas(nightCanvas);
+    }
+
+    window.addEventListener('resize', rebuildScenes);
+    rebuildScenes();
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function renderLoop() {
+      const targetNight = isNight ? 1 : 0;
+      nightMix += (targetNight - nightMix) * 0.06;
+      meltK *= 0.88;
+
+      const w = glCanvas.width, h = glCanvas.height;
+      bgCtx.clearRect(0, 0, w, h);
+
+      // Draw blended background
+      bgCtx.globalAlpha = 1;
+      bgCtx.drawImage(dayCanvas, 0, 0, w, h);
+      if (nightMix > 0.005) {
+        bgCtx.globalAlpha = nightMix;
+        bgCtx.drawImage(nightCanvas, 0, 0, w, h);
+      }
+      bgCtx.globalAlpha = 1;
+
+      // Draw Liquid Glass slots
+      const slots = document.querySelectorAll('.glass-slot');
+      slots.forEach(slot => {
+        const rect = slot.getBoundingClientRect();
+        if (rect.width < 4 || rect.height < 4) return;
+        const r = parseFloat(slot.dataset.radius) || 20;
+
+        bgCtx.save();
+        bgCtx.shadowColor = isNight ? 'rgba(0,0,0,0.42)' : 'rgba(15,23,42,0.14)';
+        bgCtx.shadowBlur = 22 + meltK * 0.1;
+        bgCtx.shadowOffsetY = 8;
+        roundRectPath(bgCtx, rect.left, rect.top, rect.width, rect.height, r);
+        bgCtx.fillStyle = isNight ? 'rgba(15,23,42,0.45)' : 'rgba(255,255,255,0.22)';
+        bgCtx.fill();
+        bgCtx.restore();
+
+        bgCtx.save();
+        roundRectPath(bgCtx, rect.left, rect.top, rect.width, rect.height, r);
+        bgCtx.clip();
+
+        // Frosted blurred scene inside card
+        bgCtx.globalAlpha = 0.88;
+        bgCtx.drawImage(dayBlur, 0, 0, w, h);
+        if (nightMix > 0.005) {
+          bgCtx.globalAlpha = nightMix * 0.88;
+          bgCtx.drawImage(nightBlur, 0, 0, w, h);
+        }
+        bgCtx.globalAlpha = 1;
+
+        // Tint overlay for legibility
+        bgCtx.fillStyle = isNight ? 'rgba(15,23,42,0.52)' : 'rgba(255,255,255,0.48)';
+        bgCtx.fillRect(rect.left, rect.top, rect.width, rect.height);
+
+        // Mouse specular highlight
+        const grad = bgCtx.createRadialGradient(mouseX, mouseY, 10, mouseX, mouseY, 220);
+        grad.addColorStop(0, isNight ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.32)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        bgCtx.fillStyle = grad;
+        bgCtx.fillRect(rect.left, rect.top, rect.width, rect.height);
+        bgCtx.restore();
+
+        // Crisp glass border
+        bgCtx.save();
+        roundRectPath(bgCtx, rect.left, rect.top, rect.width, rect.height, r);
+        bgCtx.strokeStyle = isNight ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.65)';
+        bgCtx.lineWidth = 1.25;
+        bgCtx.stroke();
+        bgCtx.restore();
+      });
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // =========================================================================
+    // 5. PAGE TEMPLATES (4 Pages)
+    // =========================================================================
+    function renderPageContent(pageIdx) {
+      if (pageIdx === 0) {
+        // 1. ภาพรวม (อ้างอิงยอดขายจาก Orders คอลัมน์ F = TotalPrice)
+        const isToday = overviewRange === '1d';
+        const now = new Date();
+        const dayNum = isToday ? now.getDate() : parseInt(overviewRange.replace('day-', ''), 10) || 1;
+        const rangeLabel = isToday ? 'วันนี้' : `วันที่ ${dayNum}`;
+
+        // กรองออเดอร์ตามวันที่เลือก (ถ้าเป็น '1d' แสดงทั้งหมด/วันนี้ตามข้อมูลที่มี ถ้าเป็น 'day-X' ให้ตรวจจับวันที่ใน time/id/date)
+        const dayOrders = isToday
+          ? ORDERS_DATA
+          : ORDERS_DATA.filter(o => {
+              const raw = `${o.date || ''} ${o.time || ''} ${o.id || ''}`;
+              const mIso = raw.match(/\b\d{4}-\d{2}-(\d{1,2})\b/);
+              if (mIso) return parseInt(mIso[1], 10) === dayNum;
+              const mSlash = raw.match(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/);
+              if (mSlash) return parseInt(mSlash[1], 10) === dayNum;
+              const mThai = raw.match(/วันที่\s*(\d{1,2})/);
+              if (mThai) return parseInt(mThai[1], 10) === dayNum;
+              return false;
+            });
+
+        const hasData = dayOrders.length > 0;
+        const totalOrdersSum = hasData ? dayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0) : 0;
+        const orderCount = hasData ? dayOrders.length : 0;
+        const avgPerBill = orderCount > 0 ? Math.round(totalOrdersSum / orderCount) : 0;
+
+        // รายการอาหารที่ขายดีเฉพาะวันที่เลือก (ไม่มีข้อมูล -> ว่าง -> แสดงเป็น 0 / ไม่มีข้อมูล)
+        const itemMap = {};
+        dayOrders.forEach(o => {
+          const key = (o.items || 'ไม่ระบุรายการ').split(',')[0].trim();
+          if (!itemMap[key]) itemMap[key] = { name: key, total: 0, count: 0 };
+          itemMap[key].total += (Number(o.total) || 0);
+          itemMap[key].count += 1;
+        });
+        const bestList = Object.values(itemMap)
+          .sort((a, b) => b.total - a.total)
+          .slice(0, 5)
+          .map((item, _, arr) => ({
+            name: item.name,
+            value: Math.round((item.total / Math.max(arr[0].total, 1)) * 100),
+            detail: `฿${item.total.toLocaleString('th-TH')} (${item.count} บิล)`
+          }));
+
+        // กราฟรายได้ทั้งเดือน: คำนวณจาก Orders คอลัมน์ A (Timestamp) + คอลัมน์ F (TotalPrice)
+        const targetYear = now.getFullYear();
+        const targetMonth = now.getMonth() + 1;
+        const daysInMonth = new Date(targetYear, targetMonth, 0).getDate();
+        const monthSeries = Array(daysInMonth).fill(0);
+        let monthMatchedCount = 0;
+
+        ORDERS_DATA.forEach(o => {
+          const dt = parseTimestampDayMonth(o.timestamp || o.time);
+          if (dt && dt.year === targetYear && dt.month === targetMonth && dt.day >= 1 && dt.day <= daysInMonth) {
+            monthSeries[dt.day - 1] += (Number(o.total) || 0);
+            monthMatchedCount += 1;
+          }
+        });
+        const chartMonth = buildRevenueSvgPath(monthSeries, 420, 120);
+        if (monthMatchedCount === 0) chartMonth.peakVal = 0;
+
+        return `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-3.5">
+            <div class="glass-slot" data-radius="20"><div class="card-inner">
+              <div class="flex items-center justify-between"><span class="text-xs font-medium" style="color:var(--text-secondary);">ยอดขายรวม (${rangeLabel})</span><span class="badge badge-ok">TotalPrice</span></div>
+              <div class="text-2xl font-bold mt-2 count-up" data-target="${totalOrdersSum}" data-prefix="฿">฿0</div>
+            </div></div>
+            <div class="glass-slot" data-radius="20"><div class="card-inner">
+              <div class="flex items-center justify-between"><span class="text-xs font-medium" style="color:var(--text-secondary);">จำนวนออเดอร์</span><span class="badge badge-ok">${rangeLabel}</span></div>
+              <div class="text-2xl font-bold mt-2 count-up" data-target="${orderCount}" data-suffix=" บิล">0 บิล</div>
+            </div></div>
+            <div class="glass-slot" data-radius="20"><div class="card-inner">
+              <div class="flex items-center justify-between"><span class="text-xs font-medium" style="color:var(--text-secondary);">ยอดเฉลี่ยต่อบิล</span><span class="badge badge-info">เฉลี่ย</span></div>
+              <div class="text-2xl font-bold mt-2 count-up" data-target="${avgPerBill}" data-prefix="฿">฿0</div>
+            </div></div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3.5 mb-3.5">
+            <!-- Whole Month Revenue Chart -->
+            <div class="glass-slot" data-radius="22"><div class="card-inner">
+              <div class="flex items-center justify-between mb-2">
+                <div><div class="text-sm font-bold">กราฟรายได้ทั้งเดือน</div><div class="text-[11px]" style="color:var(--text-muted);">จุดสูงสุด: ฿${chartMonth.peakVal.toLocaleString('th-TH')}</div></div>
+                <span class="badge badge-info">${monthMatchedCount > 0 ? 'Timestamp + TotalPrice' : 'ไม่มีข้อมูล (0)'}</span>
+              </div>
+              <svg viewBox="0 0 420 135" class="w-full h-36 overflow-visible">
+                <defs><linearGradient id="areaG2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b" stop-opacity="0.42"/><stop offset="100%" stop-color="#f59e0b" stop-opacity="0.0"/></linearGradient></defs>
+                <path d="${chartMonth.area}" fill="url(#areaG2)"/>
+                <path class="draw-line" d="${chartMonth.line}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="${chartMonth.peakX}" cy="${chartMonth.peakY}" r="5" fill="#f59e0b" stroke="#fff" stroke-width="2"/>
+                <rect x="${Math.max(4, Math.min(340, chartMonth.peakX - 38))}" y="${Math.max(0, chartMonth.peakY - 24)}" width="76" height="18" rx="6" fill="#d97706"/>
+                <text x="${Math.max(42, Math.min(378, chartMonth.peakX))}" y="${Math.max(12, chartMonth.peakY - 12)}" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="600">฿${chartMonth.peakVal.toLocaleString('th-TH')}</text>
+              </svg>
+            </div></div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+            <!-- Recent Orders -->
+            <div class="glass-slot lg:col-span-2" data-radius="22"><div class="card-inner">
+              <div class="flex items-center justify-between mb-2">
+                <div class="text-sm font-bold">ออเดอร์ล่าสุด</div>
+                <button class="pill-btn btn-soft-green text-[11px] py-1 px-2.5" onclick="switchPage(1)">ดูทั้งหมด</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="data-table">
+                  <thead><tr><th>วันที่</th><th>รายการ</th><th>ยอด</th><th>สถานะ</th></tr></thead>
+                  <tbody>
+                    ${hasData
+                      ? dayOrders.slice(0, 5).map(o => `<tr><td class="font-semibold">${o.time}</td><td class="truncate max-w-[220px]">${o.items}</td><td class="font-semibold">฿${o.total}</td><td>${getStatusBadge(o.status)}</td></tr>`).join('')
+                      : `<tr><td colspan="4" class="text-center py-6" style="color:var(--text-muted);">ไม่มีข้อมูลออเดอร์ (0)</td></tr>`
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div></div>
+
+            <!-- Best Selling Food Items -->
+            <div class="glass-slot" data-radius="22"><div class="card-inner flex flex-col gap-3">
+              <div>
+                <div class="text-sm font-bold mb-2">รายการอาหารที่ขายดี</div>
+                ${bestList.length
+                  ? `<div class="flex flex-col gap-2">
+                      ${bestList.map(r => `
+                        <div>
+                          <div class="flex justify-between text-[11px] mb-0.5"><span class="truncate pr-2">${r.name}</span><span class="font-semibold shrink-0">${r.detail}</span></div>
+                          <div class="h-1.5 rounded-full overflow-hidden" style="background:rgba(148,163,184,0.22);">
+                            <div class="h-full rounded-full grow-bar-x" style="width:${r.value}%; background:linear-gradient(90deg,#0f766e,#14b8a6);"></div>
+                          </div>
+                        </div>`).join('')}
+                    </div>`
+                  : `<div class="text-center py-8 text-xs" style="color:var(--text-muted);">฿0 (ไม่มีข้อมูล)</div>`
+                }
+              </div>
+            </div></div>
+          </div>
+        `;
+      }
+
+      if (pageIdx === 1) {
+        // 2. ออเดอร์ (จากชีต Orders)
+        const timeOptions = Array.from(new Set(ORDERS_DATA.map(o => String(o.time || '').trim()).filter(Boolean)));
+        const itemOptions = Array.from(new Set(
+          ORDERS_DATA.flatMap(o => String(o.items || '').split(',').map(s => s.trim()).filter(Boolean))
+        ));
+        const customerOptions = Array.from(new Set(ORDERS_DATA.map(o => String(o.customer || '').trim()).filter(Boolean)));
+
+        const filteredOrders = ORDERS_DATA.filter(o => {
+          const matchTime = ordersTimeFilter === 'ทั้งหมด' || String(o.time || '').trim() === ordersTimeFilter;
+          const matchItem = ordersItemFilter === 'ทั้งหมด' || String(o.items || '').includes(ordersItemFilter);
+          const matchCustomer = ordersCustomerFilter === 'ทั้งหมด' || String(o.customer || '').trim() === ordersCustomerFilter;
+          return matchTime && matchItem && matchCustomer;
+        });
+
+        return `
+          <div class="glass-slot mb-3.5" data-radius="22"><div class="card-inner">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <div class="text-sm font-bold">รายการออเดอร์ทั้งหมด</div>
+                <div class="text-[11px]" style="color:var(--text-muted);">${sheetSyncStatus} • แสดง ${filteredOrders.length} / ${ORDERS_DATA.length} รายการ</div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  class="pill-btn range-btn text-xs py-1 px-3 ${ordersFilterPanel === 'time' || ordersTimeFilter !== 'ทั้งหมด' ? 'active' : ''}"
+                  onclick="toggleOrderFilterPanel('time')"
+                  title="กรองตามเวลา"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  เวลา${ordersTimeFilter !== 'ทั้งหมด' ? `: ${ordersTimeFilter}` : ''}
+                </button>
+                <button
+                  class="pill-btn range-btn text-xs py-1 px-3 ${ordersFilterPanel === 'customer' || ordersCustomerFilter !== 'ทั้งหมด' ? 'active' : ''}"
+                  onclick="toggleOrderFilterPanel('customer')"
+                  title="กรองตามลูกค้า"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  ลูกค้า${ordersCustomerFilter !== 'ทั้งหมด' ? `: ${ordersCustomerFilter}` : ''}
+                </button>
+                <select class="pill-btn pr-7 outline-none cursor-pointer text-xs max-w-[200px]" onchange="setOrderFilter('item', this.value)" title="กรองตามรายการอาหาร/เครื่องดื่ม">
+                  <option value="ทั้งหมด" ${ordersItemFilter === 'ทั้งหมด' ? 'selected' : ''}>รายการ: ทั้งหมด</option>
+                  ${itemOptions.map(it => `<option value="${it.replace(/"/g, '&quot;')}" ${ordersItemFilter === it ? 'selected' : ''}>${it}</option>`).join('')}
+                </select>
+                ${(ordersTimeFilter !== 'ทั้งหมด' || ordersItemFilter !== 'ทั้งหมด' || ordersCustomerFilter !== 'ทั้งหมด')
+                  ? `<button class="pill-btn text-xs py-1 px-2.5" onclick="resetOrderFilters()">ล้างตัวกรอง</button>`
+                  : ''
+                }
+                <button class="pill-btn icon-refresh-btn" title="รีเฟรชข้อมูลชีต" onclick="triggerRefreshIcon(this)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="6" opacity="1"/><line x1="12" y1="18" x2="12" y2="22" opacity="0.35"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76" opacity="0.9"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07" opacity="0.45"/><line x1="2" y1="12" x2="6" y2="12" opacity="0.8"/><line x1="18" y1="12" x2="22" y2="12" opacity="0.55"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24" opacity="0.7"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93" opacity="0.65"/></svg>
+                </button>
+              </div>
+            </div>
+            ${ordersFilterPanel === 'time'
+              ? `<div class="flex flex-wrap items-center gap-1.5 mb-3 p-2.5 rounded-2xl" style="background:var(--chip-bg);">
+                  <span class="text-[11px] mr-1" style="color:var(--text-muted);">เลือกเวลา:</span>
+                  <button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersTimeFilter === 'ทั้งหมด' ? 'active' : ''}" onclick="setOrderFilter('time', 'ทั้งหมด')">ทั้งหมด</button>
+                  ${timeOptions.map(t => `<button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersTimeFilter === t ? 'active' : ''}" onclick="setOrderFilter('time', '${t.replace(/'/g, "\\'")}')">${t}</button>`).join('')}
+                </div>`
+              : ''
+            }
+            ${ordersFilterPanel === 'customer'
+              ? `<div class="flex flex-wrap items-center gap-1.5 mb-3 p-2.5 rounded-2xl" style="background:var(--chip-bg);">
+                  <span class="text-[11px] mr-1" style="color:var(--text-muted);">เลือกลูกค้า:</span>
+                  <button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersCustomerFilter === 'ทั้งหมด' ? 'active' : ''}" onclick="setOrderFilter('customer', 'ทั้งหมด')">ทั้งหมด</button>
+                  ${customerOptions.map(c => `<button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersCustomerFilter === c ? 'active' : ''}" onclick="setOrderFilter('customer', '${c.replace(/'/g, "\\'")}')">${c}</button>`).join('')}
+                </div>`
+              : ''
+            }
+            <div class="overflow-x-auto">
+              <table class="data-table">
+                <thead><tr><th>รหัสออเดอร์</th><th>เวลา</th><th>ลูกค้า</th><th>รายการอาหาร/เครื่องดื่ม</th><th>ช่องทาง</th><th>ยอดรวม</th><th>สถานะ</th></tr></thead>
+                <tbody>
+                  ${filteredOrders.length
+                    ? filteredOrders.map(o => `<tr><td class="font-bold">${o.id}</td><td>${o.time}</td><td>${o.customer}</td><td>${o.items}</td><td>${o.channel}</td><td class="font-bold">฿${o.total}</td><td>${getStatusBadge(o.status)}</td></tr>`).join('')
+                    : `<tr><td colspan="7" class="text-center py-8" style="color:var(--text-muted);">ไม่พบออเดอร์ที่ตรงกับตัวกรอง</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div></div>
+        `;
+      }
+
+      if (pageIdx === 2) {
+        // 3. การเงิน (อ้างอิงจากชีต Orders คอลัมน์ A = Timestamp และคอลัมน์ F = TotalPrice มาเฉลี่ยกัน)
+        const dayMatch = financePeriod.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const isSpecificDay = Boolean(dayMatch);
+
+        let periodOrders = [];
+        let averageAmount = 0;
+        let avgLabel = 'เฉลี่ยต่อวัน (Timestamp + TotalPrice)';
+        let seriesItems = [];
+
+        if (isSpecificDay) {
+          const targetY = parseInt(dayMatch[1], 10);
+          const targetM = parseInt(dayMatch[2], 10);
+          const targetD = parseInt(dayMatch[3], 10);
+
+          periodOrders = ORDERS_DATA.filter(o => {
+            const dt = parseTimestampDayMonth(o.timestamp || o.time);
+            if (dt) return dt.year === targetY && dt.month === targetM && dt.day === targetD;
+            const raw = `${o.timestamp || ''} ${o.time || ''} ${o.id || ''}`;
+            return raw.includes(financePeriod);
+          });
+
+          const daySum = periodOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+          averageAmount = periodOrders.length > 0 ? Math.round(daySum / periodOrders.length) : 0;
+          avgLabel = `เฉลี่ยต่อบิล (${financePeriod})`;
+          seriesItems = periodOrders.map((o, idx) => ({
+            label: String(o.id || `#${idx + 1}`).replace('#ORD-', '#').slice(0, 6),
+            value: Number(o.total) || 0
+          }));
+        } else {
+          const [yStr, mStr] = financePeriod.split('-');
+          const targetY = parseInt(yStr, 10);
+          const targetM = parseInt(mStr, 10);
+          const daysInMonth = new Date(targetY, targetM, 0).getDate();
+          const dailyTotals = Array(daysInMonth).fill(0);
+          let matchedOrdersCount = 0;
+
+          ORDERS_DATA.forEach(o => {
+            const dt = parseTimestampDayMonth(o.timestamp || o.time);
+            if (dt && dt.year === targetY && dt.month === targetM && dt.day >= 1 && dt.day <= daysInMonth) {
+              dailyTotals[dt.day - 1] += (Number(o.total) || 0);
+              matchedOrdersCount += 1;
+            }
+          });
+
+          const activeDays = dailyTotals.filter(v => v > 0);
+          const monthSum = dailyTotals.reduce((sum, v) => sum + v, 0);
+          const divisor = activeDays.length > 0 ? activeDays.length : (matchedOrdersCount > 0 ? 1 : 0);
+          averageAmount = divisor > 0 ? Math.round(monthSum / divisor) : 0;
+          avgLabel = `เฉลี่ยต่อวัน (${activeDays.length} วันที่มี Timestamp)`;
+          seriesItems = dailyTotals
+            .map((val, idx) => ({ label: `ว.${idx + 1}`, value: val }))
+            .filter(item => item.value > 0);
+        }
+
+        const maxRev = Math.max(...seriesItems.map(i => i.value), 1);
+        const sliceCount = Math.min(12, seriesItems.length);
+        const colWidth = 48;
+        const barWidth = 26;
+        const svgWidth = Math.max(440, sliceCount * colWidth + 24);
+        const startX = Math.round((svgWidth - sliceCount * colWidth) / 2) + 10;
+        const bars = seriesItems.slice(0, sliceCount).map((item, i) => {
+          const x = startX + i * colWidth;
+          const barH = Math.max(8, Math.round((item.value / maxRev) * 108));
+          return `
+            <rect class="grow-bar" x="${x}" y="${124 - barH}" width="${barWidth}" height="${barH}" rx="5" fill="#0f766e"/>
+            <text x="${x + barWidth / 2}" y="146" text-anchor="middle" font-size="8.5" fill="currentColor" opacity="0.78">${item.label}</text>`;
+        }).join('');
+
+        return `
+          <div class="glass-slot mb-3.5" data-radius="20"><div class="card-inner flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs" style="color:var(--text-secondary);">${avgLabel}</div>
+              <div class="text-3xl font-bold mt-1 count-up" style="color:#0f766e;" data-target="${averageAmount}" data-prefix="฿">฿0</div>
+            </div>
+            <button class="pill-btn icon-refresh-btn" title="รีเฟรชข้อมูลชีต" onclick="triggerRefreshIcon(this)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="6" opacity="1"/><line x1="12" y1="18" x2="12" y2="22" opacity="0.35"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76" opacity="0.9"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07" opacity="0.45"/><line x1="2" y1="12" x2="6" y2="12" opacity="0.8"/><line x1="18" y1="12" x2="22" y2="12" opacity="0.55"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24" opacity="0.7"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93" opacity="0.65"/></svg>
+            </button>
+          </div></div>
+
+          <div class="glass-slot" data-radius="22"><div class="card-inner flex flex-col items-center">
+            <div class="w-full flex items-center justify-between mb-2">
+              <div class="text-sm font-bold">กราฟรายรับเฉลี่ย (Timestamp + TotalPrice)</div>
+              <div class="text-[11px]" style="color:var(--text-muted);">${financePeriod}</div>
+            </div>
+            <div class="w-full overflow-x-auto">
+              ${seriesItems.length > 0
+                ? `<svg viewBox="0 0 ${svgWidth} 160" class="w-full min-w-[440px] max-w-5xl h-64 mx-auto">${bars}</svg>`
+                : `<div class="text-center py-12 text-xs" style="color:var(--text-muted);">ไม่มีข้อมูลออเดอร์ในวันที่เลือก (฿0)</div>`
+              }
+            </div>
+          </div></div>
+        `;
+      }
+
+      // 4. สินค้าและเมนู (จากชีต Menu + แยกประเภทอาหาร)
+      const categories = ['ทั้งหมด', 'อาหารจานเดียว', 'เครื่องดื่ม', 'กับข้าว'];
+      const filteredProducts = MENU_PRODUCTS.filter(p => {
+        if (menuCategoryFilter === 'ทั้งหมด') return true;
+        const cat = String(p.category || '');
+        const name = String(p.name || '');
+        if (menuCategoryFilter === 'อาหารจานเดียว') {
+          return cat.includes('จานหลัก') || cat.includes('จานเดียว') || name.includes('ข้าวซอย') || name.includes('ข้าวผัด') || name.includes('สปาเก็ตตี้') || name.includes('ผัดไทย');
+        }
+        if (menuCategoryFilter === 'เครื่องดื่ม') {
+          return cat.includes('เครื่องดื่ม') || cat.includes('กาแฟ') || cat.includes('ชา') || name.includes('กาแฟ') || name.includes('ลาเต้') || name.includes('มัทฉะ');
+        }
+        if (menuCategoryFilter === 'กับข้าว') {
+          return cat.includes('กับข้าว') || cat.includes('เบเกอรี่') || name.includes('ครัวซองต์') || name.includes('เค้ก');
+        }
+        return true;
+      });
+
+      return `
+        <div class="glass-slot mb-3.5" data-radius="20"><div class="card-inner flex flex-wrap items-center justify-between gap-2 py-3">
+          <div>
+            <div class="text-sm font-bold">รายการสินค้าและเมนู (ชีต Menu)</div>
+            <div class="text-[11px]" style="color:var(--text-muted);">${sheetSyncStatus}</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${categories.map(cat => `
+              <button class="pill-btn range-btn text-xs py-1 px-3 ${menuCategoryFilter === cat ? 'active' : ''}" onclick="setMenuCategory('${cat}')">${cat}</button>
+            `).join('')}
+            <button class="pill-btn icon-refresh-btn" title="รีเฟรชข้อมูลชีต" onclick="triggerRefreshIcon(this)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="6" opacity="1"/><line x1="12" y1="18" x2="12" y2="22" opacity="0.35"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76" opacity="0.9"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07" opacity="0.45"/><line x1="2" y1="12" x2="6" y2="12" opacity="0.8"/><line x1="18" y1="12" x2="22" y2="12" opacity="0.55"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24" opacity="0.7"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93" opacity="0.65"/></svg>
+            </button>
+          </div>
+        </div></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          ${filteredProducts.map(p => `
+            <div class="glass-slot" data-radius="22"><div class="card-inner flex flex-col items-center justify-center text-center gap-2.5 py-6">
+              <div class="p-3.5 rounded-2xl" style="background:var(--chip-bg);">${getProductSVG(`${p.name} ${p.category}`, p.color)}</div>
+              <div class="font-bold text-lg leading-snug">${p.name}</div>
+              <div class="text-xs" style="color:var(--text-muted);">${p.category}</div>
+              <div class="text-2xl font-bold" style="color:var(--accent);">฿${p.price}</div>
+            </div></div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. EVENTS & SHORTCUTS
+    // =========================================================================
+    // Settings Modal triggered from Profile Icon on Sidebar
+    const settingsModal = document.getElementById('settings-modal');
+    document.getElementById('sidebar-toggle').addEventListener('click', () => {
+      settingsModal.classList.add('open');
+    });
+    document.getElementById('close-settings-btn').addEventListener('click', () => {
+      settingsModal.classList.remove('open');
+    });
+    settingsModal.addEventListener('click', e => {
+      if (e.target === settingsModal) settingsModal.classList.remove('open');
+    });
+
+    // Profile Photo Upload
+    document.getElementById('profile-upload').addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const imgTag = `<img src="${ev.target.result}" alt="profile" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" />`;
+        document.getElementById('sidebar-avatar').innerHTML = imgTag;
+        document.getElementById('settings-avatar-preview').innerHTML = imgTag;
+        showToast('อัปเดตรูปโปรไฟล์เรียบร้อย');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Day/Night Toggle
+    function toggleTheme() {
+      isNight = !isNight;
+      document.body.classList.toggle('night', isNight);
+      const icon = document.getElementById('theme-icon');
+      icon.innerHTML = isNight
+        ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`
+        : `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+      showToast(isNight ? 'เปลี่ยนเป็นบรรยากาศยามค่ำคืน' : 'เปลี่ยนเป็นบรรยากาศยามเช้า');
+    }
+    document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+
+    // Keyboard shortcuts (1-4 and N)
+    window.addEventListener('keydown', e => {
+      if (document.activeElement.tagName === 'INPUT') return;
+      if (e.key >= '1' && e.key <= '4') switchPage(parseInt(e.key, 10) - 1);
+      if (e.key.toLowerCase() === 'n') toggleTheme();
+    });
+
+    // Toast
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    // Export CSV
+    function exportCSV() {
+      const header = 'ID,Time,Customer,Items,Total,Status,Channel,Region\n';
+      const rows = ORDERS_DATA.map(o => `${o.id},${o.time},"${o.customer}","${o.items}",${o.total},${o.status},${o.channel},${o.region}`).join('\n');
+      const blob = new Blob(["\uFEFF" + header + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'orders_report.csv'; a.click();
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์ orders_report.csv สำเร็จ');
+    }
+
+    // Init on load
+    window.addEventListener('load', () => {
+      populateOverviewDayDropdown();
+      populateFinanceDropdown();
+      viewport.innerHTML = renderPageContent(0);
+      updateNavHighlight(0);
+      animateCounters();
+      requestAnimationFrame(renderLoop);
+      syncGoogleSheets();
+    });
+  </script>
+</body>
+</html>
