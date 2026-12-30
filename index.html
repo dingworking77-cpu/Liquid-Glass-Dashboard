@@ -316,6 +316,24 @@
       background: rgba(255, 255, 255, 0.22);
     }
 
+    select.pill-btn {
+      color-scheme: light;
+    }
+
+    select.pill-btn option {
+      background-color: #ffffff;
+      color: #1a2433;
+    }
+
+    body.night select.pill-btn {
+      color-scheme: dark;
+    }
+
+    body.night select.pill-btn option {
+      background-color: #0f172a;
+      color: #f1f5f9;
+    }
+
     /* Day/Night Switch */
     .theme-switch {
       position: relative;
@@ -568,6 +586,9 @@
       .search-box { display: none; }
       .nav-btn { justify-content: center; padding: 0; }
       .nav-badge { display: none; }
+      .sidebar-theme-row { justify-content: center; padding-left: 0; padding-right: 0; }
+      .sidebar-theme-row .theme-switch { width: 50px; height: 28px; }
+      body.night .sidebar-theme-row .theme-thumb { transform: translateX(22px); }
     }
   </style>
 </head>
@@ -621,10 +642,14 @@
         </div>
 
         <!-- User Info Hint Bottom -->
-        <div class="mt-auto pt-4 border-t sidebar-text" style="border-color: var(--border-subtle);">
-          <div class="text-[10.5px] px-2" style="color: var(--text-muted);">
-            <div>กด <b>1-4</b> เพื่อเปลี่ยนหน้า</div>
-            <div>กด <b>N</b> เพื่อสลับเช้า/ค่ำ</div>
+        <div class="mt-auto pt-4 border-t" style="border-color: var(--border-subtle);">
+          <div class="sidebar-theme-row flex items-center justify-between px-2">
+            <span class="sidebar-text text-xs font-medium" style="color: var(--text-secondary);">ธีมมืด / สว่าง</span>
+            <button id="theme-toggle" class="theme-switch" title="สลับเช้า/ค่ำ" aria-label="สลับโหมดเช้าและกลางคืน">
+              <div class="theme-thumb" id="theme-icon">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              </div>
+            </button>
           </div>
         </div>
       </div>
@@ -677,19 +702,6 @@
             <input type="file" id="profile-upload" accept="image/*" class="hidden" />
           </label>
         </div>
-      </div>
-
-      <!-- Dark / Light Theme Switch -->
-      <div class="flex items-center justify-between p-3 rounded-2xl mb-3" style="background: rgba(148,163,184,0.12);">
-        <div>
-          <div class="text-xs font-semibold">ธีมมืด / สว่าง</div>
-          <div class="text-[11px] opacity-70">สลับฉากหลังดอยหมอกเช้า / กลางคืน (ปุ่ม N)</div>
-        </div>
-        <button id="theme-toggle" class="theme-switch" title="สลับเช้า/ค่ำ" aria-label="สลับโหมดเช้าและกลางคืน">
-          <div class="theme-thumb" id="theme-icon">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          </div>
-        </button>
       </div>
 
       <!-- Export CSV -->
@@ -1619,16 +1631,12 @@
       if (pageIdx === 1) {
         // 2. ออเดอร์ (จากชีต Orders)
         const timeOptions = Array.from(new Set(ORDERS_DATA.map(o => String(o.time || '').trim()).filter(Boolean)));
-        const itemOptions = Array.from(new Set(
-          ORDERS_DATA.flatMap(o => String(o.items || '').split(',').map(s => s.trim()).filter(Boolean))
-        ));
         const customerOptions = Array.from(new Set(ORDERS_DATA.map(o => String(o.customer || '').trim()).filter(Boolean)));
 
         const filteredOrders = ORDERS_DATA.filter(o => {
           const matchTime = ordersTimeFilter === 'ทั้งหมด' || String(o.time || '').trim() === ordersTimeFilter;
-          const matchItem = ordersItemFilter === 'ทั้งหมด' || String(o.items || '').includes(ordersItemFilter);
           const matchCustomer = ordersCustomerFilter === 'ทั้งหมด' || String(o.customer || '').trim() === ordersCustomerFilter;
-          return matchTime && matchItem && matchCustomer;
+          return matchTime && matchCustomer;
         });
 
         return `
@@ -1639,27 +1647,15 @@
                 <div class="text-[11px]" style="color:var(--text-muted);">${sheetSyncStatus} • แสดง ${filteredOrders.length} / ${ORDERS_DATA.length} รายการ</div>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <button
-                  class="pill-btn range-btn text-xs py-1 px-3 ${ordersFilterPanel === 'time' || ordersTimeFilter !== 'ทั้งหมด' ? 'active' : ''}"
-                  onclick="toggleOrderFilterPanel('time')"
-                  title="กรองตามเวลา"
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  เวลา${ordersTimeFilter !== 'ทั้งหมด' ? `: ${ordersTimeFilter}` : ''}
-                </button>
-                <button
-                  class="pill-btn range-btn text-xs py-1 px-3 ${ordersFilterPanel === 'customer' || ordersCustomerFilter !== 'ทั้งหมด' ? 'active' : ''}"
-                  onclick="toggleOrderFilterPanel('customer')"
-                  title="กรองตามลูกค้า"
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                  ลูกค้า${ordersCustomerFilter !== 'ทั้งหมด' ? `: ${ordersCustomerFilter}` : ''}
-                </button>
-                <select class="pill-btn pr-7 outline-none cursor-pointer text-xs max-w-[200px]" onchange="setOrderFilter('item', this.value)" title="กรองตามรายการอาหาร/เครื่องดื่ม">
-                  <option value="ทั้งหมด" ${ordersItemFilter === 'ทั้งหมด' ? 'selected' : ''}>รายการ: ทั้งหมด</option>
-                  ${itemOptions.map(it => `<option value="${it.replace(/"/g, '&quot;')}" ${ordersItemFilter === it ? 'selected' : ''}>${it}</option>`).join('')}
+                <select class="pill-btn pr-7 outline-none cursor-pointer text-xs" onchange="setOrderFilter('time', this.value)" title="กรองตามเวลา">
+                  <option value="ทั้งหมด" ${ordersTimeFilter === 'ทั้งหมด' ? 'selected' : ''}>เวลา: ทั้งหมด</option>
+                  ${timeOptions.map(t => `<option value="${t.replace(/"/g, '&quot;')}" ${ordersTimeFilter === t ? 'selected' : ''}>${t}</option>`).join('')}
                 </select>
-                ${(ordersTimeFilter !== 'ทั้งหมด' || ordersItemFilter !== 'ทั้งหมด' || ordersCustomerFilter !== 'ทั้งหมด')
+                <select class="pill-btn pr-7 outline-none cursor-pointer text-xs max-w-[200px]" onchange="setOrderFilter('customer', this.value)" title="กรองตามลูกค้า">
+                  <option value="ทั้งหมด" ${ordersCustomerFilter === 'ทั้งหมด' ? 'selected' : ''}>ลูกค้า: ทั้งหมด</option>
+                  ${customerOptions.map(c => `<option value="${c.replace(/"/g, '&quot;')}" ${ordersCustomerFilter === c ? 'selected' : ''}>${c}</option>`).join('')}
+                </select>
+                ${(ordersTimeFilter !== 'ทั้งหมด' || ordersCustomerFilter !== 'ทั้งหมด')
                   ? `<button class="pill-btn text-xs py-1 px-2.5" onclick="resetOrderFilters()">ล้างตัวกรอง</button>`
                   : ''
                 }
@@ -1668,22 +1664,6 @@
                 </button>
               </div>
             </div>
-            ${ordersFilterPanel === 'time'
-              ? `<div class="flex flex-wrap items-center gap-1.5 mb-3 p-2.5 rounded-2xl" style="background:var(--chip-bg);">
-                  <span class="text-[11px] mr-1" style="color:var(--text-muted);">เลือกเวลา:</span>
-                  <button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersTimeFilter === 'ทั้งหมด' ? 'active' : ''}" onclick="setOrderFilter('time', 'ทั้งหมด')">ทั้งหมด</button>
-                  ${timeOptions.map(t => `<button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersTimeFilter === t ? 'active' : ''}" onclick="setOrderFilter('time', '${t.replace(/'/g, "\\'")}')">${t}</button>`).join('')}
-                </div>`
-              : ''
-            }
-            ${ordersFilterPanel === 'customer'
-              ? `<div class="flex flex-wrap items-center gap-1.5 mb-3 p-2.5 rounded-2xl" style="background:var(--chip-bg);">
-                  <span class="text-[11px] mr-1" style="color:var(--text-muted);">เลือกลูกค้า:</span>
-                  <button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersCustomerFilter === 'ทั้งหมด' ? 'active' : ''}" onclick="setOrderFilter('customer', 'ทั้งหมด')">ทั้งหมด</button>
-                  ${customerOptions.map(c => `<button class="pill-btn range-btn text-[11px] py-1 px-2.5 ${ordersCustomerFilter === c ? 'active' : ''}" onclick="setOrderFilter('customer', '${c.replace(/'/g, "\\'")}')">${c}</button>`).join('')}
-                </div>`
-              : ''
-            }
             <div class="overflow-x-auto">
               <table class="data-table">
                 <thead><tr><th>รหัสออเดอร์</th><th>เวลา</th><th>ลูกค้า</th><th>รายการอาหาร/เครื่องดื่ม</th><th>ช่องทาง</th><th>ยอดรวม</th><th>สถานะ</th></tr></thead>
