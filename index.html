@@ -755,6 +755,7 @@
     let ordersCustomerFilter = 'ทั้งหมด';
     let ordersFilterPanel = null; // 'time' | 'customer' | null
     let sheetSyncStatus = 'ข้อมูลจำลอง (คลิกเพื่อลองดึงชีตใหม่)';
+    let selectedMonthBarDay = null; // เก็บวันที่ที่ผู้ใช้คลิกบนกราฟรายได้ทั้งเดือน
 
     const PAGE_META = [
       { title: 'ภาพรวมร้าน', desc: 'สรุปยอดขาย ออเดอร์ และรายการอาหารขายดีของร้าน' },
@@ -819,7 +820,7 @@
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const monthLabel = now.toLocaleDateString('th-TH', { month: 'short', year: 'numeric' });
       const prevVal = sel.value || '1d';
-      let opts = `<option value="1d">วันนี้ (${now.getDate()} ${monthLabel})</option>`;
+      let opts = `<option value="1d">ทั้งหมด</option>`;
       for (let d = 1; d <= daysInMonth; d++) {
         opts += `<option value="day-${d}">วันที่ ${d} ${monthLabel}</option>`;
       }
@@ -909,8 +910,22 @@
         viewport.innerHTML = renderPageContent(0);
         animateCounters();
       }
-      const label = range === '1d' ? 'วันนี้' : range.replace('day-', 'วันที่ ');
+      const label = range === '1d' ? 'ทั้งหมด' : range.replace('day-', 'วันที่ ');
       showToast(`แสดงข้อมูล: ${label}`);
+    }
+
+    function selectMonthBar(day, amount) {
+      selectedMonthBarDay = selectedMonthBarDay === day ? null : day;
+      if (currentPage === 0) {
+        const kpiValues = Array.from(document.querySelectorAll('#page-viewport .count-up')).map(el => el.textContent);
+        viewport.innerHTML = renderPageContent(0);
+        document.querySelectorAll('#page-viewport .count-up').forEach((el, idx) => {
+          if (kpiValues[idx] !== undefined) el.textContent = kpiValues[idx];
+        });
+      }
+      if (selectedMonthBarDay !== null) {
+        showToast(`วันที่ ${day}: ฿${Number(amount || 0).toLocaleString('th-TH')}`);
+      }
     }
 
     function setFinancePeriod(period) {
@@ -989,19 +1004,19 @@
     }
 
     function buildRevenueSvgPath(values, width = 420, height = 120) {
-      if (!values.length) return { line: '', area: '', peakX: 0, peakY: height, peakVal: 0 };
+      if (!values.length) return { line: '', area: '', peakX: 0, peakY: height, peakVal: 0, peakIdx: 0 };
       const maxV = Math.max(...values, 1);
       const stepX = values.length > 1 ? width / (values.length - 1) : width;
       let line = '';
-      let peakVal = -1, peakX = 0, peakY = height;
+      let peakVal = -1, peakX = 0, peakY = height, peakIdx = 0;
       values.forEach((v, i) => {
         const x = Math.round(i * stepX);
         const y = Math.round(height - (v / maxV) * (height - 22) - 6);
         line += (i === 0 ? `M${x},${y}` : ` L${x},${y}`);
-        if (v > peakVal) { peakVal = v; peakX = x; peakY = y; }
+        if (v > peakVal) { peakVal = v; peakX = x; peakY = y; peakIdx = i; }
       });
       const area = `${line} L${width},${height + 5} L0,${height + 5} Z`;
-      return { line, area, peakX, peakY, peakVal };
+      return { line, area, peakX, peakY, peakVal, peakIdx };
     }
 
     function parseTimestampDayMonth(raw) {
@@ -1497,9 +1512,9 @@
         const isToday = overviewRange === '1d';
         const now = new Date();
         const dayNum = isToday ? now.getDate() : parseInt(overviewRange.replace('day-', ''), 10) || 1;
-        const rangeLabel = isToday ? 'วันนี้' : `วันที่ ${dayNum}`;
+        const rangeLabel = isToday ? 'ทั้งหมด' : `วันที่ ${dayNum}`;
 
-        // กรองออเดอร์ตามวันที่เลือก (ถ้าเป็น '1d' แสดงทั้งหมด/วันนี้ตามข้อมูลที่มี ถ้าเป็น 'day-X' ให้ตรวจจับวันที่ใน time/id/date)
+        // กรองออเดอร์ตามวันที่เลือก (ถ้าเป็น '1d' แสดงทั้งหมดตามข้อมูลที่มี ถ้าเป็น 'day-X' ให้ตรวจจับวันที่ใน time/id/date)
         const dayOrders = isToday
           ? ORDERS_DATA
           : ORDERS_DATA.filter(o => {
@@ -1551,6 +1566,38 @@
         });
         const chartMonth = buildRevenueSvgPath(monthSeries, 420, 120);
         if (monthMatchedCount === 0) chartMonth.peakVal = 0;
+        const peakDayLabel = monthMatchedCount > 0 ? `วันที่ ${chartMonth.peakIdx + 1}` : '-';
+        const activeBarIdx = (selectedMonthBarDay !== null && selectedMonthBarDay >= 1 && selectedMonthBarDay <= daysInMonth)
+          ? selectedMonthBarDay - 1
+          : chartMonth.peakIdx;
+        const activeBarVal = monthSeries[activeBarIdx] || 0;
+        const activeBarDayLabel = `วันที่ ${activeBarIdx + 1}`;
+        const activeBadgeText = `${activeBarDayLabel}: ฿${activeBarVal.toLocaleString('th-TH')}`;
+        const maxMonthVal = Math.max(...monthSeries, 1);
+        const barSlotW = 420 / daysInMonth;
+        const barW = Math.max(4, barSlotW - 3.5);
+        const monthBarsSvg = monthSeries.map((val, idx) => {
+          const x = (idx * barSlotW) + (barSlotW - barW) / 2;
+          const isPeak = monthMatchedCount > 0 && idx === chartMonth.peakIdx && val > 0;
+          const isSelected = selectedMonthBarDay !== null && idx === activeBarIdx;
+          const barH = val > 0 ? Math.max(4, Math.round((val / maxMonthVal) * 96)) : 2;
+          const y = 114 - barH;
+          const fillCol = isSelected ? '#0f766e' : (isPeak ? '#d97706' : (val > 0 ? '#f59e0b' : 'rgba(148,163,184,0.28)'));
+          const dayNumLabel = idx + 1;
+          const showLabel = dayNumLabel === 1 || dayNumLabel === daysInMonth || dayNumLabel % 5 === 0 || isPeak || isSelected;
+          return `
+            <g style="cursor:pointer;" onclick="selectMonthBar(${dayNumLabel}, ${val})">
+              <title>วันที่ ${dayNumLabel}: ฿${val.toLocaleString('th-TH')} (คลิกเพื่อดูยอด)</title>
+              <rect x="${(idx * barSlotW).toFixed(1)}" y="18" width="${barSlotW.toFixed(1)}" height="114" fill="transparent"/>
+              <rect class="grow-bar" x="${x.toFixed(1)}" y="${y}" width="${barW.toFixed(1)}" height="${barH}" rx="2.5" fill="${fillCol}" opacity="${val > 0 || isSelected ? 1 : 0.6}"/>
+              ${(isSelected || (selectedMonthBarDay === null && isPeak)) ? `<circle cx="${(x + barW / 2).toFixed(1)}" cy="${Math.max(8, y - 6)}" r="3" fill="${isSelected ? '#0f766e' : '#d97706'}"/>` : ''}
+              ${showLabel ? `<text x="${(x + barW / 2).toFixed(1)}" y="128" text-anchor="middle" font-size="8" font-weight="${(isPeak || isSelected) ? '700' : '500'}" fill="currentColor" opacity="${(isPeak || isSelected) ? '1' : '0.68'}">${dayNumLabel}</text>` : ''}
+            </g>`;
+        }).join('');
+        const activeBarCenterX = (activeBarIdx * barSlotW) + barSlotW / 2;
+        const activeBadgeColor = selectedMonthBarDay !== null ? '#0f766e' : '#d97706';
+        const peakBadgeWidth = Math.max(88, activeBadgeText.length * 6.5 + 18);
+        const peakBadgeX = Math.max(4, Math.min(416 - peakBadgeWidth, activeBarCenterX - peakBadgeWidth / 2));
 
         return `
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-3.5">
@@ -1572,16 +1619,15 @@
             <!-- Whole Month Revenue Chart -->
             <div class="glass-slot" data-radius="22"><div class="card-inner">
               <div class="flex items-center justify-between mb-2">
-                <div><div class="text-sm font-bold">กราฟรายได้ทั้งเดือน</div><div class="text-[11px]" style="color:var(--text-muted);">จุดสูงสุด: ฿${chartMonth.peakVal.toLocaleString('th-TH')}</div></div>
+                <div><div class="text-sm font-bold">กราฟรายได้ทั้งเดือน</div><div class="text-[11px]" style="color:var(--text-muted);">${selectedMonthBarDay !== null ? `ที่เลือก: ${activeBadgeText}` : `จุดสูงสุด: ฿${chartMonth.peakVal.toLocaleString('th-TH')}${monthMatchedCount > 0 ? ` (${peakDayLabel})` : ''}`} • คลิกแท่งเพื่อดูยอด</div></div>
                 <span class="badge badge-info">${monthMatchedCount > 0 ? 'Timestamp + TotalPrice' : 'ไม่มีข้อมูล (0)'}</span>
               </div>
               <svg viewBox="0 0 420 135" class="w-full h-36 overflow-visible">
-                <defs><linearGradient id="areaG2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b" stop-opacity="0.42"/><stop offset="100%" stop-color="#f59e0b" stop-opacity="0.0"/></linearGradient></defs>
-                <path d="${chartMonth.area}" fill="url(#areaG2)"/>
-                <path class="draw-line" d="${chartMonth.line}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
-                <circle cx="${chartMonth.peakX}" cy="${chartMonth.peakY}" r="5" fill="#f59e0b" stroke="#fff" stroke-width="2"/>
-                <rect x="${Math.max(4, Math.min(340, chartMonth.peakX - 38))}" y="${Math.max(0, chartMonth.peakY - 24)}" width="76" height="18" rx="6" fill="#d97706"/>
-                <text x="${Math.max(42, Math.min(378, chartMonth.peakX))}" y="${Math.max(12, chartMonth.peakY - 12)}" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="600">฿${chartMonth.peakVal.toLocaleString('th-TH')}</text>
+                ${monthBarsSvg}
+                ${(monthMatchedCount > 0 || selectedMonthBarDay !== null) ? `
+                <rect x="${peakBadgeX}" y="0" width="${peakBadgeWidth}" height="18" rx="6" fill="${activeBadgeColor}"/>
+                <text x="${peakBadgeX + peakBadgeWidth / 2}" y="12" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="600">${activeBadgeText}</text>
+                ` : ''}
               </svg>
             </div></div>
           </div>
